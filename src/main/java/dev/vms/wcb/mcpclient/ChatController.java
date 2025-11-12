@@ -4,36 +4,49 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.prompt.SystemPromptTemplate;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 
-//@RestController
+@RestController
 @Slf4j
-public class WeatherController {
+public class ChatController {
 
 	private final ChatClient chatClient;
 	private final VectorStore vectorStore;	
 	private final Advisor retrievalAugmentationAdvisor;
 	private final ToolCallbackProvider tools;
 
-	public WeatherController(
+
+	public ChatController(
 			ChatClient.Builder builder, 
 			ToolCallbackProvider tools,
 			QuestionAnswerAdvisor questionAnswerAdvisor,
 			Advisor retrievalAugmentationAdvisor, 
-			VectorStore vectorStore) {
+			VectorStore vectorStore, 
+			ChatMemory chatMemory,
+		    @Value("classpath:/prompts/system-prompt.st")
+		    Resource ragPromptTemplate ) {
 
+		MessageChatMemoryAdvisor memory = MessageChatMemoryAdvisor.builder(chatMemory).build();
 		chatClient = builder
-			.defaultAdvisors(questionAnswerAdvisor, retrievalAugmentationAdvisor)
+				.defaultSystem(createSystemPrompt(ragPromptTemplate))
+				.defaultAdvisors(memory)
+//			.defaultAdvisors(questionAnswerAdvisor, retrievalAugmentationAdvisor)
 //			.defaultToolCallbacks(tools)
 			.build();
 
@@ -43,11 +56,13 @@ public class WeatherController {
 		log.info("Chat service created");
 	}
 
+	private String createSystemPrompt(Resource ragPromptTemplate) {
+        SystemPromptTemplate systemPromptTemplate = new SystemPromptTemplate(ragPromptTemplate);
+		return systemPromptTemplate.render();
+	}
+
 	@GetMapping("/api/chat")
 	public Flux<String> chat(@RequestParam String message) {
-
-		
-		
 
 //        List<Document> relevantDocuments = vectorStore.similaritySearch(message);
 //
@@ -60,7 +75,7 @@ public class WeatherController {
 //        promptBuilder.append("Answer the following question: ").append(message);
 //
 
-		var result = chatClient
+		return chatClient
 //				.prompt("As an agent provide the honest answer to user question.")
 				.prompt()
 //				.advisors(retrievalAugmentationAdvisor)
@@ -69,8 +84,6 @@ public class WeatherController {
 				.user(message)
 				.stream()
 				.content();
-		
-		return result; 
 	}
 	
 	@GetMapping("/api/vectors")
